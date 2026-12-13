@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueExit — what would you actually get if you sold?</title>
+<meta name="description" content="Exit simulator for long-tail Solana tokens. Spot price lies; TrueExit shows the real proceeds, price impact and max safe sell size from live CoinGecko / GeckoTerminal pool data.">
+<style>
+:root{
+  --bg:#0a0e14; --panel:#11161f; --panel2:#161c28; --line:#232b3a;
+  --text:#e6edf3; --muted:#8b98a9; --accent:#14f195; --accent2:#9945ff;
+  --warn:#ffb224; --bad:#ff5c5c; --good:#14f195;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:14px}
+.logo{font-size:26px;font-weight:800;letter-spacing:-.5px}
+.logo span{color:var(--accent)}
+.tag{color:var(--muted);max-width:560px}
+.solbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;text-align:right}
+.solbox b{font-size:18px}
+.down{color:var(--bad)} .up{color:var(--good)}
+h2{font-size:17px;margin:26px 0 10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:12px 0 5px}
+label:first-child{margin-top:0}
+input,select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:10px 12px;font-size:15px}
+input:focus,select:focus{outline:2px solid var(--accent2);border-color:transparent}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{background:var(--accent);color:#04150c;border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer}
+button.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+button:hover{filter:brightness(1.08)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.poolmeta{font-size:13px;color:var(--muted);margin-top:10px}
+.poolmeta b{color:var(--text)}
+.big{font-size:34px;font-weight:800;letter-spacing:-.5px}
+.verdict{display:inline-block;border-radius:999px;padding:3px 12px;font-weight:800;font-size:13px;vertical-align:middle;margin-left:8px}
+.v-good{background:rgba(20,241,149,.14);color:var(--good)}
+.v-warn{background:rgba(255,178,36,.14);color:var(--warn)}
+.v-bad{background:rgba(255,92,92,.15);color:var(--bad)}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:14px}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi .k{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+.kpi .v{font-size:19px;font-weight:700;margin-top:2px}
+.kpi .s{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.note{font-size:13px;color:var(--muted)}
+.insight{background:rgba(153,69,255,.10);border:1px solid rgba(153,69,255,.35);border-radius:12px;padding:13px 15px;margin-top:14px}
+.insight b{color:#c9a7ff}
+svg{width:100%;height:auto;display:block}
+footer{margin-top:34px;border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:13px}
+.err{color:var(--bad);font-size:13px;min-height:18px}
+.sliderow{display:flex;align-items:center;gap:10px}
+.sliderow output{font-weight:700;min-width:44px;text-align:right}
+input[type=range]{padding:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <div class="logo">True<span>Exit</span></div>
+    <div class="tag">Spot price lies. TrueExit shows what you would <b>actually receive</b> if you sold a long-tail Solana token right now — proceeds, price impact, and the largest sell that stays cheap.</div>
+  </div>
+  <div class="solbox"><div class="note">SOL · CoinGecko</div><b id="solPrice">—</b> <span id="solChange"></span></div>
+</header>
+
+<div class="grid">
+<section class="card">
+  <h2 style="margin-top:0">1 · Pick a pool</h2>
+  <label>Search live Solana pools (GeckoTerminal)</label>
+  <div class="row"><input id="search" placeholder="e.g. BONK, WIF, a token name…"><button id="searchBtn" style="flex:0 0 auto">Search</button></div>
+  <div id="searchResults"></div>
+  <label>…or paste a pool address</label>
+  <div class="row"><input id="poolAddr" placeholder="Solana pool address"><button id="loadAddr" class="ghost" style="flex:0 0 auto">Load</button></div>
+  <label>…or an example pool (bundled snapshot)</label>
+  <select id="poolSelect"></select>
+  <div class="poolmeta" id="poolMeta"></div>
+  <div class="err" id="err"></div>
+
+  <h2>2 · How much are you selling?</h2>
+  <div class="row">
+    <div><label>Amount</label><input id="amount" type="number" min="0" step="any" value="1000"></div>
+    <div><label>Unit</label>
+      <select id="unit">
+        <option value="usd">USD value</option>
+        <option value="token">tokens</option>
+        <option value="pct">% of pool reserve</option>
+      </select>
+    </div>
+    <div><label>Pool fee %</label><input id="fee" type="number" min="0" max="10" step="0.01" value="0.25"></div>
+  </div>
+  <div class="chips" id="quickChips"></div>
+  <p class="note">Fee is an assumption (GeckoTerminal does not publish per-pool fees); 0.25% is typical for Solana AMMs. Change it to match your venue.</p>
+</section>
+
+<section class="card">
+  <h2 style="margin-top:0">You would actually receive</h2>
+  <div><span class="big" id="outUsd">—</span><span class="verdict v-good" id="verdict">—</span></div>
+  <div class="note" id="outDetail"></div>
+  <div class="kpis">
+    <div class="kpi"><div class="k">Spot value of your sell</div><div class="v" id="spotValue">—</div><div class="s">what the chart price promises</div></div>
+    <div class="kpi"><div class="k">You lose to impact + fee</div><div class="v" id="loss">—</div><div class="s" id="lossPct"></div></div>
+    <div class="kpi"><div class="k">Effective price</div><div class="v" id="effPrice">—</div><div class="s" id="spotPrice"></div></div>
+    <div class="kpi"><div class="k">Price impact</div><div class="v" id="impact">—</div><div class="s" id="impactNote"></div></div>
+    <div class="kpi"><div class="k">Pool liquidity after</div><div class="v" id="liqAfter">—</div><div class="s" id="liqNote"></div></div>
+    <div class="kpi"><div class="k">New spot price after</div><div class="v" id="newSpot">—</div><div class="s" id="newSpotNote"></div></div>
+  </div>
+</section>
+</div>
+
+<section class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">Liquidity depth curve</h2>
+  <p class="note">Price impact vs sell size (as % of the pool's token reserve, log scale). The dot is your sell. Everything right of the 10% line is a liquidity trap.</p>
+  <div id="curve"></div>
+</section>
+
+<div class="grid" style="margin-top:16px">
+<section class="card">
+  <h2 style="margin-top:0">Largest sell that stays cheap</h2>
+  <p class="note">Solved exactly from the constant-product formula, including your fee assumption.</p>
+  <table><thead><tr><th>Impact budget</th><th>Max sell</th><th>Spot value</th><th>You receive</th></tr></thead>
+  <tbody id="maxTable"></tbody></table>
+</section>
+
+<section class="card">
+  <h2 style="margin-top:0">Sell at once vs in tranches</h2>
+  <label>Assumed liquidity recovery between tranches</label>
+  <div class="sliderow"><input id="recovery" type="range" min="0" max="100" step="5" value="0"><output id="recoveryOut">0%</output></div>
+  <table><thead><tr><th>Strategy</th><th>You receive</th><th>vs at once</th></tr></thead>
+  <tbody id="trancheTable"></tbody></table>
+  <div class="insight" id="trancheInsight"></div>
+</section>
+</div>
+
+<footer>
+  <p><b>Method &amp; limits.</b> TrueExit models the pool as constant-product (x·y=k) using effective reserves derived from GeckoTerminal's <code>reserve_in_usd</code> (at spot, both sides of a CPAMM pool hold equal USD value). That is exact for CPAMM venues like PumpSwap/Raydium AMM and an <b>estimate</b> for concentrated-liquidity pools (Raydium CLMM, Orca Whirlpools, Meteora DLMM), where depth depends on tick distribution. It ignores other traders, MEV/sandwiching, and token transfer taxes. Treat the output as a decision aid, not a quote.</p>
+  <p>Data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a> (SOL price via CoinGecko API) and <a href="https://www.geckoterminal.com" target="_blank" rel="noopener">GeckoTerminal</a>, CoinGecko's onchain product (pool reserves, prices, volume). <span id="snapInfo"></span></p>
+</footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const GT = 'https://api.geckoterminal.com/api/v2';
+let pools = [], pool = null, solUsd = null;
+
+const fmtUsd = (v) => v == null || !isFinite(v) ? '—' :
+  (Math.abs(v) >= 1000 ? '$' + v.toLocaleString('en-US', {maximumFractionDigits: 0})
+   : Math.abs(v) >= 1 ? '$' + v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})
+   : '$' + v.toPrecision(3));
+const fmtNum = (v) => v == null || !isFinite(v) ? '—' :
+  Math.abs(v) >= 1e6 ? (v/1e6).toFixed(2) + 'M'
+  : Math.abs(v) >= 1e3 ? v.toLocaleString('en-US', {maximumFractionDigits: 1})
+  : Math.abs(v) >= 1 ? v.toLocaleString('en-US', {maximumFractionDigits: 3})
+  : v.toPrecision(3);
+const fmtPct = (v, d=2) => isFinite(v) ? (v*100).toFixed(d) + '%' : '—';
+
+// ---- core constant-product math (unit-tested in scripts/test-math.mjs) ----
+function sellQuote(B, Q, x, fee) {
+  const xEff = x * (1 - fee);
+  const out = Q * xEff / (B + xEff);
+  const spot = Q / B;
+  const eff = x > 0 ? out / x : spot;
+  return { out, spot, eff, impact: 1 - eff / spot, newB: B + xEff, newQ: Q - out };
+}
+function maxSellForImpact(B, fee, budget) {
+  // eff/spot = (1-fee)*B / (B + (1-fee)*x) >= 1-budget
+  const f = 1 - fee;
+  if (budget <= fee) return 0; // fee alone eats the budget
+  return B * (f / (1 - budget) - 1) / f;
+}
+function trancheTotal(B, Q, x, fee, n, recovery) {
+  let b = B, q = Q, total = 0;
+  const each = x / n;
+  for (let i = 0; i < n; i++) {
+    const r = sellQuote(b, q, each, fee);
+    total += r.out; b = r.newB; q = r.newQ;
+    if (i < n - 1 && recovery > 0) { // reserves drift back toward original
+      b += (B - b) * recovery;
+      q += (Q - q) * recovery;
+    }
+  }
+  return total;
+}
+
+function normalize(p, included = []) {
+  const a = p.attributes, rel = p.relationships || {};
+  const find = (id) => included.find((i) => i.id === id);
+  const base = find(rel.base_token?.data?.id), quote = find(rel.quote_token?.data?.id);
+  const dex = find(rel.dex?.data?.id);
+  const reserveUsd = +a.reserve_in_usd, baseUsd = +a.base_token_price_usd, quoteUsd = +a.quote_token_price_usd;
+  if (!reserveUsd || !baseUsd || !quoteUsd) return null;
+  return {
+    address: a.address, name: a.name,
+    baseSymbol: base?.attributes?.symbol || a.name.split(' / ')[0],
+    quoteSymbol: quote?.attributes?.symbol || a.name.split(' / ')[1] || 'SOL',
+    dex: dex?.attributes?.name || rel.dex?.data?.id || 'unknown',
+    reserveUsd, basePriceUsd: baseUsd, quotePriceUsd: quoteUsd,
+    baseReserve: (reserveUsd / 2) / baseUsd,
+    quoteReserve: (reserveUsd / 2) / quoteUsd,
+    volume24hUsd: +(a.volume_usd?.h24 || 0),
+  };
+}
+
+async function gt(path) {
+  const r = await fetch(GT + path, { headers: { accept: 'application/json' } });
+  if (r.status === 429) throw new Error('GeckoTerminal rate limit — wait a few seconds, or use a snapshot pool below.');
+  if (!r.ok) throw new Error('GeckoTerminal error ' + r.status);
+  return r.json();
+}
+
+function setPool(p, source) {
+  pool = p;
+  $('poolMeta').innerHTML =
+    `<b>${p.name}</b> on ${p.dex} · liquidity <b>${fmtUsd(p.reserveUsd)}</b> · ` +
+    `reserve ${fmtNum(p.baseReserve)} ${p.baseSymbol} / ${fmtNum(p.quoteReserve)} ${p.quoteSymbol} · ` +
+    `24h volume ${fmtUsd(p.volume24hUsd)}<br>` +
+    `<a href="https://www.geckoterminal.com/solana/pools/${p.address}" target="_blank" rel="noopener">GeckoTerminal</a> · ` +
+    `<a href="https://solscan.io/account/${p.address}" target="_blank" rel="noopener">Solscan</a> · ${source}`;
+  render();
+}
+
+function sellTokens() {
+  const amt = parseFloat($('amount').value) || 0;
+  const unit = $('unit').value;
+  if (!pool || amt <= 0) return 0;
+  if (unit === 'token') return amt;
+  if (unit === 'pct') return pool.baseReserve * amt / 100;
+  return amt / pool.basePriceUsd;
+}
+
+function render() {
+  if (!pool) return;
+  const fee = Math.min(0.1, Math.max(0, (parseFloat($('fee').value) || 0) / 100));
+  const x = sellTokens();
+  const B = pool.baseReserve, Q = pool.quoteReserve;
+  const r = sellQuote(B, Q, x, fee);
+  const outUsd = r.out * pool.quotePriceUsd;
+  const spotValue = x * pool.basePriceUsd;
+
+  $('outUsd').textContent = fmtUsd(outUsd);
+  $('outDetail').textContent = x > 0
+    ? `selling ${fmtNum(x)} ${pool.baseSymbol} (${fmtPct(x / B)} of the pool's ${pool.baseSymbol} reserve) for ${fmtNum(r.out)} ${pool.quoteSymbol}`
+    : 'enter an amount';
+  const v = $('verdict');
+  if (r.impact < 0.02) { v.textContent = 'SAFE EXIT'; v.className = 'verdict v-good'; }
+  else if (r.impact < 0.10) { v.textContent = 'EXPENSIVE'; v.className = 'verdict v-warn'; }
+  else { v.textContent = 'LIQUIDITY TRAP'; v.className = 'verdict v-bad'; }
+
+  $('spotValue').textContent = fmtUsd(spotValue);
+  $('loss').textContent = fmtUsd(spotValue - outUsd);
+  $('lossPct').textContent = spotValue > 0 ? fmtPct(1 - outUsd / spotValue) + ' of spot value gone' : '';
+  $('effPrice').textContent = fmtUsd(r.eff * pool.quotePriceUsd);
+  $('spotPrice').textContent = 'spot ' + fmtUsd(pool.basePriceUsd) + ' per ' + pool.baseSymbol;
+  $('impact').textContent = fmtPct(r.impact);
+  $('impactNote').textContent = 'incl. ' + fmtPct(fee) + ' fee assumption';
+  const liqAfter = (r.newB * (r.newQ / r.newB) * pool.quotePriceUsd) * 2;
+  $('liqAfter').textContent = fmtUsd(liqAfter);
+  $('liqNote').textContent = 'from ' + fmtUsd(pool.reserveUsd) + ' before';
+  const newSpotUsd = (r.newQ / r.newB) * pool.quotePriceUsd;
+  $('newSpot').textContent = fmtUsd(newSpotUsd);
+  $('newSpotNote').textContent = fmtPct(newSpotUsd / pool.basePriceUsd - 1, 1) + ' vs current spot';
+
+  // max-sell table
+  $('maxTable').innerHTML = [0.01, 0.05, 0.10].map((budget) => {
+    const mx = maxSellForImpact(B, fee, budget);
+    const q = sellQuote(B, Q, mx, fee);
+    return `<tr><td>&lt; ${budget * 100}%</td><td>${fmtNum(mx)} ${pool.baseSymbol}</td>` +
+      `<td>${fmtUsd(mx * pool.basePriceUsd)}</td><td>${fmtUsd(q.out * pool.quotePriceUsd)}</td></tr>`;
+  }).join('');
+
+  // tranches
+  const recovery = (+$('recovery').value) / 100;
+  $('recoveryOut').textContent = $('recovery').value + '%';
+  const rows = [1, 2, 4, 8].map((n) => {
+    const total = trancheTotal(B, Q, x, fee, n, recovery) * pool.quotePriceUsd;
+    return { n, total };
+  });
+  $('trancheTable').innerHTML = rows.map(({ n, total }) =>
+    `<tr><td>${n === 1 ? 'All at once' : n + ' tranches'}</td><td>${fmtUsd(total)}</td>` +
+    `<td>${n === 1 ? '—' : Math.abs(total - rows[0].total) < 0.005 ? '±$0.00' : (total > rows[0].total ? '+' : '−') + fmtUsd(Math.abs(total - rows[0].total))}</td></tr>`).join('');
+  $('trancheInsight').innerHTML = recovery === 0
+    ? `<b>The honest insight:</b> with no liquidity recovery between tranches, splitting the sell does <b>not</b> help — the pool just walks down the same curve and you receive exactly the same total. Tranching only pays if other buyers/arbitrage refill the pool while you wait. Drag the recovery slider to model that.`
+    : `<b>With ${fmtPct(recovery, 0)} recovery</b> between tranches, splitting helps because the pool refills toward its original depth while you wait. The gain is entirely the recovery assumption — if nobody buys the dip, you are back to the 0% row.`;
+
+  drawCurve(B, Q, x, fee);
+}
+
+function drawCurve(B, Q, x, fee) {
+  const W = 980, H = 300, padL = 52, padR = 16, padT = 14, padB = 38;
+  const minPct = 0.0001, maxPct = 2; // sell size as fraction of reserve
+  const X = (f) => padL + (Math.log10(f) - Math.log10(minPct)) / (Math.log10(maxPct) - Math.log10(minPct)) * (W - padL - padR);
+  const Y = (impact) => padT + (1 - Math.min(impact, 0.7) / 0.7) * (H - padT - padB);
+  let pts = '';
+  for (let i = 0; i <= 90; i++) {
+    const f = minPct * Math.pow(maxPct / minPct, i / 90);
+    const imp = sellQuote(B, Q, B * f, fee).impact;
+    pts += `${i ? 'L' : 'M'}${X(f).toFixed(1)},${Y(imp).toFixed(1)} `;
+  }
+  const grid = [0.01, 0.05, 0.10, 0.25, 0.50].map((g) =>
+    `<line x1="${padL}" x2="${W - padR}" y1="${Y(g)}" y2="${Y(g)}" stroke="#232b3a"/>` +
+    `<text x="${padL - 6}" y="${Y(g) + 4}" fill="#8b98a9" font-size="11" text-anchor="end">${g * 100}%</text>`).join('');
+  const xticks = [0.001, 0.01, 0.1, 0.5, 1, 2].map((f) =>
+    `<text x="${X(f)}" y="${H - 14}" fill="#8b98a9" font-size="11" text-anchor="middle">${f * 100}%</text>`).join('');
+  const userF = x / B;
+  const userImp = sellQuote(B, Q, x, fee).impact;
+  const marker = x > 0 && userF >= minPct && userF <= maxPct
+    ? `<circle cx="${X(userF)}" cy="${Y(userImp)}" r="6" fill="#ffb224" stroke="#0a0e14" stroke-width="2"/>` +
+      `<text x="${X(userF)}" y="${Y(userImp) - 12}" fill="#ffb224" font-size="12" font-weight="700" text-anchor="middle">you: ${fmtPct(userImp, 1)}</text>`
+    : '';
+  $('curve').innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Price impact curve">` +
+    `<rect x="${X(0.111)}" y="${padT}" width="${W - padR - X(0.111)}" height="${H - padT - padB}" fill="rgba(255,92,92,.06)"/>` +
+    grid + xticks +
+    `<path d="${pts}" fill="none" stroke="#14f195" stroke-width="2.5"/>` + marker +
+    `<text x="${W - padR}" y="${H - 1}" fill="#8b98a9" font-size="11" text-anchor="end">sell size, % of pool token reserve →</text></svg>`;
+}
+
+async function loadSnapshot() {
+  const snap = await (await fetch('snapshot.json')).json();
+  pools = snap.pools;
+  solUsd = snap.sol?.usd;
+  if (solUsd) {
+    $('solPrice').textContent = fmtUsd(solUsd);
+    const c = snap.sol.change24h;
+    $('solChange').textContent = (c >= 0 ? '+' : '') + c.toFixed(2) + '% 24h';
+    $('solChange').className = c >= 0 ? 'up' : 'down';
+  }
+  $('snapInfo').textContent = `Snapshot bundled ${snap.generatedAt.slice(0, 16).replace('T', ' ')} UTC (${pools.length} pools); search and address load fetch live data.`;
+  $('poolSelect').innerHTML = pools.map((p, i) =>
+    `<option value="${i}">${p.name} · ${p.dex} · ${fmtUsd(p.reserveUsd)} liquidity</option>`).join('');
+  // default: a mid-liquidity pool where impact actually bites
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('amount')) $('amount').value = qs.get('amount');
+  if (qs.get('unit')) $('unit').value = qs.get('unit');
+  if (qs.get('recovery')) $('recovery').value = qs.get('recovery');
+  const def = pools.findIndex((p) => p.reserveUsd > 10000 && p.reserveUsd < 60000);
+  $('poolSelect').value = qs.get('pool') != null ? +qs.get('pool') : (def >= 0 ? def : 0);
+  setPool(pools[+$('poolSelect').value], 'snapshot data');
+  // refresh SOL price live from CoinGecko (keyless public endpoint)
+  try {
+    const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true');
+    if (r.ok) {
+      const d = await r.json();
+      solUsd = d.solana.usd;
+      $('solPrice').textContent = fmtUsd(solUsd);
+      const c = d.solana.usd_24h_change;
+      $('solChange').textContent = (c >= 0 ? '+' : '') + c.toFixed(2) + '% 24h';
+      $('solChange').className = c >= 0 ? 'up' : 'down';
+    }
+  } catch { /* snapshot price stands */ }
+}
+
+$('poolSelect').addEventListener('change', (e) => setPool(pools[+e.target.value], 'snapshot data'));
+for (const id of ['amount', 'unit', 'fee', 'recovery']) $(id).addEventListener('input', render);
+$('quickChips').innerHTML = [100, 500, 1000, 5000, 10000].map((v) =>
+  `<span class="chip" data-v="${v}">sell $${v.toLocaleString()}</span>`).join('');
+$('quickChips').addEventListener('click', (e) => {
+  const v = e.target.dataset?.v; if (!v) return;
+  $('unit').value = 'usd'; $('amount').value = v; render();
+});
+
+$('searchBtn').addEventListener('click', async () => {
+  const q = $('search').value.trim(); if (!q) return;
+  $('err').textContent = ''; $('searchResults').innerHTML = '<p class="note">searching…</p>';
+  try {
+    const d = await gt(`/search/pools?query=${encodeURIComponent(q)}&network=solana&include=base_token,quote_token,dex`);
+    const found = (d.data || []).map((p) => normalize(p, d.included || [])).filter(Boolean)
+      .sort((a, b) => b.reserveUsd - a.reserveUsd).slice(0, 8);
+    if (!found.length) { $('searchResults').innerHTML = '<p class="note">no Solana pools found</p>'; return; }
+    $('searchResults').innerHTML = '<div class="chips">' + found.map((p, i) =>
+      `<span class="chip" data-i="${i}">${p.name} · ${p.dex} · ${fmtUsd(p.reserveUsd)}</span>`).join('') + '</div>';
+    $('searchResults').onclick = (e) => {
+      const i = e.target.dataset?.i; if (i == null) return;
+      setPool(found[+i], 'live GeckoTerminal data');
+    };
+  } catch (err) { $('err').textContent = err.message; $('searchResults').innerHTML = ''; }
+});
+$('search').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('searchBtn').click(); });
+
+$('loadAddr').addEventListener('click', async () => {
+  const addr = $('poolAddr').value.trim(); if (!addr) return;
+  $('err').textContent = '';
+  try {
+    const d = await gt(`/networks/solana/pools/${encodeURIComponent(addr)}?include=base_token,quote_token,dex`);
+    const p = normalize(d.data, d.included || []);
+    if (!p) throw new Error('pool has no usable reserve data');
+    setPool(p, 'live GeckoTerminal data');
+  } catch (err) { $('err').textContent = err.message; }
+});
+
+loadSnapshot().catch((e) => { $('err').textContent = 'snapshot failed: ' + e.message; });
+</script>
+</body>
+</html>
